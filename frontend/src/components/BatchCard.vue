@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ProduceBatch, BatchCondition } from '../types'
 
-const props = defineProps<{
+defineProps<{
   batch: ProduceBatch
   condition: BatchCondition
 }>()
