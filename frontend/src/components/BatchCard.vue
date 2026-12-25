@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ProduceBatch, BatchCondition } from '../types'
+import { formatDate } from '../utils/formatDate'
+import AppIcon from './AppIcon.vue'
 
 defineProps<{
   batch: ProduceBatch
@@ -8,65 +10,107 @@ defineProps<{
 defineEmits<{ (e: 'view', id: number): void }>()
 
 const conditionClass: Record<BatchCondition, string> = {
-  Fresh: 'badge--fresh',
-  'Near Spoilage': 'badge--warn',
-  'Spoiled / Needs Attention': 'badge--danger',
+  Fresh: 'hf-badge--fresh',
+  'Near Spoilage': 'hf-badge--warn',
+  'Spoiled / Needs Attention': 'hf-badge--danger',
 }
 </script>
 
 <template>
-  <article class="batch-card" :class="{ 'batch-card--danger': condition === 'Spoiled / Needs Attention' }">
-    <header>
-      <h2>{{ batch.name }}</h2>
-      <span class="badge" :class="conditionClass[condition]">{{ condition }}</span>
+  <article
+    class="batch-card"
+    :class="{ 'batch-card--danger': condition === 'Spoiled / Needs Attention' }"
+  >
+    <header class="card-head">
+      <div class="title-wrap">
+        <span class="batch-icon">
+          <AppIcon name="leaf" :size="16" />
+        </span>
+        <h2>{{ batch.name }}</h2>
+      </div>
+      <span class="hf-badge" :class="conditionClass[condition]">{{ condition }}</span>
     </header>
 
     <ul class="details">
-      <li><strong>Quantity:</strong> {{ batch.quantity }} {{ batch.unit }}</li>
-      <li><strong>Harvested:</strong> {{ batch.harvestDate }}</li>
-      <li><strong>Shelf life:</strong> {{ batch.expectedShelfLifeDays }} days</li>
-      <li v-if="batch.storageLocation"><strong>Storage:</strong> {{ batch.storageLocation }}</li>
+      <li><span>Quantity</span><strong>{{ batch.quantity }} {{ batch.unit }}</strong></li>
+      <li><span>Harvested</span><strong>{{ formatDate(batch.harvestDate) }}</strong></li>
+      <li><span>Shelf life</span><strong>{{ batch.expectedShelfLifeDays }} days</strong></li>
+      <li v-if="batch.storageLocation"><span>Storage</span><strong>{{ batch.storageLocation }}</strong></li>
     </ul>
 
-    <button @click="$emit('view', batch.id)">View Details →</button>
+    <button type="button" class="hf-btn hf-btn--secondary hf-btn--full" @click="$emit('view', batch.id)">
+      View Details →
+    </button>
   </article>
 </template>
 
 <style scoped>
 .batch-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
+  background: var(--hf-surface);
+  border: 1.5px solid var(--hf-border);
+  border-radius: var(--hf-radius-lg);
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
-.batch-card--danger { border-color: #ef4444; }
-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-h2 { font-size: 1rem; margin: 0; }
-.details { list-style: none; padding: 0; margin: 0; font-size: 0.875rem; color: #374151; }
-.details li { margin-bottom: 4px; }
-button {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 6px;
-  background: #16a34a;
-  color: #fff;
-  cursor: pointer;
-  font-size: 0.875rem;
+
+.batch-card--danger {
+  border-color: var(--hf-red-border);
 }
-button:hover { background: #15803d; }
-.badge {
-  font-size: 0.7rem;
-  padding: 3px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-  font-weight: 600;
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
 }
-.badge--fresh   { background: #dcfce7; color: #166534; }
-.badge--warn    { background: #fef9c3; color: #854d0e; }
-.badge--danger  { background: #fee2e2; color: #991b1b; }
+
+.title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--hf-radius-sm);
+  border: 1.5px solid var(--hf-border-strong);
+  background: var(--hf-surface-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.details {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.details li {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed var(--hf-border-dashed);
+}
+
+.details li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.details span {
+  color: var(--hf-text-secondary);
+}
 </style>

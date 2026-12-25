@@ -1,120 +1,180 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
+import AppIcon from '../components/AppIcon.vue'
+import QualityCheckForm from '../components/QualityCheckForm.vue'
 import QualityCheckHistory from '../components/QualityCheckHistory.vue'
-import { produceBatches, qualityChecks } from '../data/produce'
-import { computeCondition, latestCheck } from '../utils/condition'
+import StatusMessage from '../components/StatusMessage.vue'
+import { useBatchesStore } from '../stores/batches'
+import { useSessionStore } from '../stores/session'
+import type { QualityCheckInput } from '../types'
+import { formatDate } from '../utils/formatDate'
 
-const route  = useRoute()
+const props = defineProps<{ id: string }>()
 const router = useRouter()
+const store = useBatchesStore()
+const session = useSessionStore()
+const { isFarmer } = storeToRefs(session)
 
-const batchId = computed(() => Number(route.params.id))
+const batchId = computed(() => Number(props.id))
+const batch = computed(() => store.byId(batchId.value))
+const batchChecks = computed(() => store.checksForBatch(batchId.value))
+const condition = computed(() => (batch.value ? store.conditionOf(batch.value) : ('Fresh' as const)))
 
-const batch = computed(() => produceBatches.find((b) => b.id === batchId.value))
+const loadError = ref<string | null>(null)
+const loading = ref(false)
+const submitError = ref<string | null>(null)
+const pending = ref(false)
 
-const batchChecks = computed(() =>
-  qualityChecks
-    .filter((c) => c.batchId === batchId.value)
-    .sort((a, b) => new Date(b.inspectionDate).getTime() - new Date(a.inspectionDate).getTime()),
-)
+async function load() {
+  loading.value = true
+  loadError.value = null
+  try {
+    await store.fetchOne(batchId.value)
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'Could not load this batch.'
+  } finally {
+    loading.value = false
+  }
+}
 
-const condition = computed(() => {
-  if (!batch.value) return 'Fresh' as const
-  const lc = latestCheck(batchId.value, qualityChecks)
-  return computeCondition(batch.value, lc)
-})
+watch(batchId, load, { immediate: true })
 
 const conditionClass = computed(() => ({
-  'badge--fresh':  condition.value === 'Fresh',
-  'badge--warn':   condition.value === 'Near Spoilage',
-  'badge--danger': condition.value === 'Spoiled / Needs Attention',
+  'hf-badge--fresh': condition.value === 'Fresh',
+  'hf-badge--warn': condition.value === 'Near Spoilage',
+  'hf-badge--danger': condition.value === 'Spoiled / Needs Attention',
 }))
+
+async function onAddCheck(input: QualityCheckInput) {
+  if (!batch.value) return
+  pending.value = true
+  submitError.value = null
+  try {
+    await store.addQualityCheck(batch.value.id, input)
+  } catch (err) {
+    submitError.value = err instanceof Error ? err.message : 'Could not save quality check.'
+  } finally {
+    pending.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="page">
-    <button class="back" @click="router.back()">← Back to Batches</button>
+  <div class="hf-page hf-page--narrow">
+    <button type="button" class="hf-back" @click="router.push({ name: 'batch-list' })">
+      <AppIcon name="arrow-left" :size="16" />
+      <span>Back to Home</span>
+    </button>
 
-    <div v-if="!batch" class="not-found">
+    <StatusMessage v-if="loadError" kind="error" :message="loadError" @retry="load" />
+    <StatusMessage v-else-if="loading && !batch" kind="loading" />
+    <div v-else-if="!batch" class="hf-empty">
       <p>Batch not found.</p>
     </div>
 
     <template v-else>
-      <header class="batch-header">
-        <div>
-          <h1>{{ batch.name }}</h1>
-          <p class="meta">Harvested on {{ batch.harvestDate }} · {{ batch.storageLocation ?? 'No storage specified' }}</p>
+      <header class="hf-hero">
+        <div class="hf-hero-left">
+          <div class="hf-hero-icon" aria-hidden="true">
+            <AppIcon name="leaf" :size="24" />
+          </div>
+          <div>
+            <h1 class="hf-hero-title">{{ batch.name }}</h1>
+            <p class="hf-hero-subtitle">
+              Harvested on {{ formatDate(batch.harvestDate) }} · {{ batch.storageLocation ?? 'No storage specified' }}
+            </p>
+          </div>
         </div>
-        <span class="badge" :class="conditionClass">{{ condition }}</span>
+        <span class="hf-badge condition-pill" :class="conditionClass">{{ condition }}</span>
       </header>
 
-      <section class="info-grid">
-        <div class="info-item">
-          <span class="label">Quantity</span>
-          <span class="value">{{ batch.quantity }} {{ batch.unit }}</span>
+      <section class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">Quantity</span>
+          <span class="stat-val">{{ batch.quantity }} {{ batch.unit }}</span>
         </div>
-        <div class="info-item">
-          <span class="label">Expected Shelf Life</span>
-          <span class="value">{{ batch.expectedShelfLifeDays }} days</span>
+        <div class="stat-box">
+          <span class="stat-label">Expected Shelf Life</span>
+          <span class="stat-val">{{ batch.expectedShelfLifeDays }} days</span>
         </div>
-        <div class="info-item">
-          <span class="label">Created</span>
-          <span class="value">{{ batch.createdAt }}</span>
+        <div class="stat-box">
+          <span class="stat-label">Created</span>
+          <span class="stat-val">{{ formatDate(batch.createdAt) }}</span>
         </div>
-        <div class="info-item">
-          <span class="label">Status</span>
-          <span class="value">{{ batch.isArchived ? 'Archived' : 'Active' }}</span>
+        <div class="stat-box">
+          <span class="stat-label">Status</span>
+          <span class="stat-val">{{ batch.isArchived ? 'Archived' : 'Active' }}</span>
         </div>
       </section>
 
-      <QualityCheckHistory :checks="batchChecks" />
+      <div class="detail-split" :class="{ 'detail-split--single': !isFarmer }">
+        <div v-if="isFarmer" class="form-col">
+          <p v-if="submitError" class="hf-notice" role="alert">{{ submitError }}</p>
+          <QualityCheckForm :pending="pending" @submit="onAddCheck" />
+        </div>
+
+        <QualityCheckHistory :checks="batchChecks" />
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.page { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
-.back { background: none; border: none; color: #16a34a; cursor: pointer; font-size: 0.875rem; margin-bottom: 16px; padding: 0; }
-.back:hover { text-decoration: underline; }
+.condition-pill {
+  font-size: 0.82rem;
+  padding: 6px 14px;
+}
 
-.batch-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
 }
-h1 { font-size: 1.4rem; margin: 0 0 4px; }
-.meta { font-size: 0.875rem; color: #6b7280; margin: 0; }
 
-.info-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.info-item {
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px;
+.stat-box {
+  background: var(--hf-surface);
+  border: 1.5px solid var(--hf-border-strong);
+  border-radius: var(--hf-radius-md);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.label { font-size: 0.75rem; color: #6b7280; }
-.value { font-size: 0.95rem; font-weight: 600; }
 
-.badge {
-  font-size: 0.75rem;
-  padding: 4px 12px;
-  border-radius: 999px;
+.stat-label {
+  font-size: 0.76rem;
+  color: var(--hf-text-secondary);
   font-weight: 600;
-  white-space: nowrap;
 }
-.badge--fresh  { background: #dcfce7; color: #166534; }
-.badge--warn   { background: #fef9c3; color: #854d0e; }
-.badge--danger { background: #fee2e2; color: #991b1b; }
 
-.not-found { color: #6b7280; font-size: 0.9rem; }
+.stat-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--hf-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.detail-split--single {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 780px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detail-split {
+    grid-template-columns: 1fr;
+  }
+}
 </style>
